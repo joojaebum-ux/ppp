@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<title>Pixel Draw</title>
+<meta name="claude:search" content="Pixel art editor for iPad, phone and desktop, in Korean. Draw with a stylus or finger on a pixel grid with layers, palettes, Photoshop-style shortcuts and mirror drawing, then place a portrait and name on a themed postcard for a photo printer. White panels, grey workspace and yellow highlights. Similar to Aseprite.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pixel Draw">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button id="bGallery" class="text">그림 목록</button>
+    <button id="bName" class="text name" title="이름 바꾸기"></button>
+    <span class="gap"></span>
+    <button id="bUndo" data-i="undo" aria-label="실행 취소"></button>
+    <button id="bRedo" data-i="redo" aria-label="다시 실행"></button>
+    <button id="bFit" class="text" title="화면에 맞추기 (⌘0)"><span id="zoom">100%</span></button>
+    <button id="bMore" class="text">설정</button>
+    <button id="bPanel" data-i="layers" aria-label="색과 레이어 열기"></button>
+    <button id="bPrint" class="text go">인쇄</button>
+  </header>
+  <nav id="tools" aria-label="도구"></nav>
+  <main id="stage"><canvas id="view" aria-label="그림판"></canvas></main>
+  <div id="opts"></div>
+  <div id="strip" aria-label="팔레트"></div>
+  <aside id="panel">
+    <section id="colors">
+      <div class="chips">
+        <div class="pair">
+          <label id="bgChip" class="chip" title="배경색"><input type="color" id="bgIn" aria-label="배경색 고르기"></label>
+          <label id="fgChip" class="chip" title="전경색"><input type="color" id="fgIn" aria-label="전경색 고르기"></label>
+        </div>
+        <button id="bSwap" class="text" title="전경색/배경색 바꾸기 (X)">교체</button>
+        <input id="hex" aria-label="색상 코드" maxlength="7" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="row">
+        <select id="palSel" aria-label="팔레트 고르기"></select>
+        <button id="bPal" class="text">관리</button>
+      </div>
+      <div id="swatches"></div>
+      <div class="row">
+        <button id="bAddCol" class="text">현재 색 추가</button>
+        <button id="bDelCol" class="text" aria-pressed="false">색 빼기</button>
+      </div>
+    </section>
+    <section id="layersBox">
+      <div class="row"><h2>레이어</h2><span class="gap"></span>
+        <button id="bLAdd" class="text">추가</button><button id="bLDup" class="text">복제</button></div>
+      <ul id="layers"></ul>
+      <label class="row op"><span>불투명도</span><input type="range" id="lOp" min="0" max="100"><output id="lOpV"></output></label>
+      <div class="row wrap">
+        <button id="bLUp" class="text">위로</button><button id="bLDown" class="text">아래로</button>
+        <button id="bLMerge" class="text">병합</button><button id="bLDel" class="text">삭제</button>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<dialog id="dGallery"><form method="dialog"><header><h2>그림 목록</h2><button class="text">닫기</button></header></form>
+  <h3>새 그림</h3>
+  <div id="sizes"></div>
+  <div class="row"><input id="nw" type="number" inputmode="numeric" min="1" max="256" value="40" aria-label="가로"><span>×</span><input id="nh" type="number" inputmode="numeric" min="1" max="256" value="40" aria-label="세로"><button id="bNewC" class="text">이 크기로 만들기</button></div>
+  <h3>저장된 그림</h3>
+  <div id="works"></div>
+  <button id="bOpenFile" class="text">백업 파일 열기</button>
+</dialog>
+
+<dialog id="dPal"><form method="dialog"><header><h2>팔레트 관리</h2><button class="text">닫기</button></header></form>
+  <p>포토샵(.act, .ase), GIMP(.gpl), JASC(.pal), 색상 코드 목록(.hex, .txt), 이미지(.png, .jpg)에서 색을 가져옵니다.</p>
+  <button id="bImp" class="text go">파일에서 가져오기</button>
+  <h3>색상 코드로 만들기</h3>
+  <textarea id="palText" rows="3" placeholder="#fceda5 #fae577 #f8d749" aria-label="색상 코드 목록"></textarea>
+  <button id="bPalText" class="text">새 팔레트로 만들기</button>
+  <h3>지금 팔레트</h3>
+  <div class="row"><input id="palName" aria-label="팔레트 이름"><button id="bPalDel" class="text">팔레트 삭제</button></div>
+</dialog>
+
+<dialog id="dPrint"><form method="dialog"><header><h2>인쇄</h2><button class="text">닫기</button></header></form>
+  <div class="print">
+    <div class="paper"><canvas id="sheet"></canvas></div>
+    <div class="set">
+      <div class="seg"><button id="mCard" class="text">P.P.P. 카드</button><button id="mPlain" class="text">그림만</button></div>
+      <div id="cardSet" class="set">
+        <label>이름<input id="cName" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="이름판에 들어갈 이름"></label>
+        <label>테마<select id="cTheme"></select></label>
+        <label>초상 배경색 (투명한 칸)<input type="color" id="cBg"></label>
+        <label class="chk"><input type="checkbox" id="cLines">초상에 격자선 넣기</label>
+        <details id="themeEdit"><summary>테마 만들기와 고치기</summary>
+          <div class="row"><button id="tNew" class="text">새 테마</button><button id="tDup" class="text">복제</button><button id="tDel" class="text">삭제</button></div>
+          <label>테마 이름<input id="tName" maxlength="40"></label>
+          <label>배경색<input type="color" id="tBg"></label>
+          <div class="row"><button id="tBgPick" class="text">배경 이미지 넣기</button><button id="tBgDel" class="text">빼기</button></div>
+          <label class="chk"><input type="checkbox" id="tParts">틀과 하단 문구 그리기</label>
+          <p>포토샵에서 틀까지 완성한 1181×1748 이미지를 배경으로 넣었다면 끄세요. 초상과 이름만 얹습니다.</p>
+          <div id="tPartsSet" class="set">
+            <div class="row"><button id="tLogoPick" class="text">이벤트 로고 넣기</button><button id="tLogoDel" class="text">빼기</button></div>
+            <div id="tLogoSet" class="set"><label>로고 크기<input type="range" id="tLogoW" min="10" max="90"></label><label>로고 높이<input type="range" id="tLogoY" min="1240" max="1460"></label></div>
+            <label>이벤트 계정<input id="tHandle" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="@ahngraphics"></label>
+            <label>글자색<input type="color" id="tInk"></label>
+            <label class="chk"><input type="checkbox" id="tBack">글자 뒤에 회색 바탕 넣기</label>
+          </div>
+        </details>
+      </div>
+      <div id="plainSet" class="set">
+      <label>용지<select id="pPaper"></select></label>
+      <label>방향<select id="pOri"><option value="p">세로</option><option value="l">가로</option></select></label>
+      <label>한 장에 넣을 개수<select id="pN"><option>1</option><option>2</option><option>4</option><option>6</option><option>9</option></select></label>
+      <label>여백 <output id="pMV"></output><input type="range" id="pM" min="0" max="15" step="1"></label>
+      <label>종이 바탕색<input type="color" id="pBg"></label>
+      </div>
+      <p id="pInfo"></p>
+      <button id="bShare" class="text go">공유 시트에서 프린트</button>
+      <button id="bSysPrint" class="text">바로 프린트</button>
+      <button id="bSheetPng" class="text">인쇄용 PNG 저장</button>
+      <p id="pNote"></p>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="dMore"><form method="dialog"><header><h2>설정과 내보내기</h2><button class="text">닫기</button></header></form>
+  <h3>그리기</h3>
+  <label class="chk"><input type="checkbox" id="sPen">애플펜슬로만 그리기 (손가락은 화면 이동)</label>
+  <label class="chk"><input type="checkbox" id="sGrid">격자 보기 (⌘')</label>
+  <h3>내보내기</h3>
+  <div class="row wrap"><button id="bPng1" class="text">PNG 원본 크기</button><button id="bPngX" class="text">PNG 크게</button><button id="bBackup" class="text">백업 파일</button></div>
+  <h3>손가락 동작</h3>
+  <dl><dt>두 손가락 벌리기/끌기</dt><dd>확대, 이동</dd><dt>두 손가락 톡</dt><dd>실행 취소</dd><dt>세 손가락 톡</dt><dd>다시 실행</dd><dt>한 손가락 길게 (펜슬 전용일 때)</dt><dd>색 뽑기</dd></dl>
+  <h3>키보드 단축키</h3>
+  <dl id="keys"></dl>
+  <p>한글 이름 글꼴: Galmuri11 Bold, © Lee Minseo (SIL Open Font License 1.1)</p>
+</dialog>
+
+<dialog id="dName"><form method="dialog"><h2>그림 이름</h2><input id="nameIn" maxlength="60" aria-label="그림 이름"><div class="row"><button value="ok" class="text go">바꾸기</button><button value="no" class="text">취소</button></div></form></dialog>
+
+<input type="file" id="file" hidden>
+<div id="toast" role="status"></div>
+<div id="printOut"></div>
+<script src="palette.js"></script>
+<script src="card-assets.js"></script>
+<script src="hangul.js"></script>
+<script src="card.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
