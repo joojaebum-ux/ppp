@@ -39,7 +39,13 @@
           <label id="fgChip" class="chip" title="전경색"><input type="color" id="fgIn" aria-label="전경색 고르기"></label>
         </div>
         <button id="bSwap" class="text" title="전경색/배경색 바꾸기 (X)">교체</button>
+        <button id="bHsl" class="text" title="색상, 채도, 밝기로 고르기">HSL</button>
         <input id="hex" aria-label="색상 코드" maxlength="7" autocomplete="off" spellcheck="false">
+      </div>
+      <div id="hslBox">
+        <label class="hsl"><span>색상</span><input type="range" id="hs_h" min="0" max="360" step="any" aria-label="색상"><input type="number" id="hn_h" inputmode="numeric" min="0" max="360" aria-label="색상 값"></label>
+        <label class="hsl"><span>채도</span><input type="range" id="hs_s" min="0" max="100" step="any" aria-label="채도"><input type="number" id="hn_s" inputmode="numeric" min="0" max="100" aria-label="채도 값"></label>
+        <label class="hsl"><span>밝기</span><input type="range" id="hs_l" min="0" max="100" step="any" aria-label="밝기"><input type="number" id="hn_l" inputmode="numeric" min="0" max="100" aria-label="밝기 값"></label>
       </div>
       <div class="row">
         <select id="palSel" aria-label="팔레트 고르기"></select>
@@ -132,7 +138,7 @@
   <h3>내보내기</h3>
   <div class="row wrap"><button id="bPng1" class="text">PNG 원본 크기</button><button id="bPngX" class="text">PNG 크게</button><button id="bBackup" class="text">백업 파일</button></div>
   <h3>손가락 동작</h3>
-  <dl><dt>두 손가락 벌리기/끌기</dt><dd>확대, 이동</dd><dt>두 손가락 톡</dt><dd>실행 취소</dd><dt>세 손가락 톡</dt><dd>다시 실행</dd><dt>한 손가락 길게 (펜슬 전용일 때)</dt><dd>색 뽑기</dd></dl>
+  <dl><dt>두 손가락 벌리기/끌기</dt><dd>확대, 이동</dd><dt>두 손가락 톡</dt><dd>실행 취소 (누르고 있으면 연속)</dd><dt>세 손가락 톡</dt><dd>다시 실행 (누르고 있으면 연속)</dd><dt>네 손가락 톡</dt><dd>도구 숨기기, 다시 보기</dd><dt>두 손가락 빠르게 오므리기</dt><dd>화면에 맞추기</dd><dt>한 손가락 길게 (펜슬 전용일 때)</dt><dd>색 뽑기</dd></dl>
   <h3>키보드 단축키</h3>
   <dl id="keys"></dl>
   <p>한글 이름 글꼴: Galmuri11 Bold, © Lee Minseo (SIL Open Font License 1.1)</p>

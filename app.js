@@ -39,7 +39,7 @@ const TOOLS = [
   ['pencil', '연필', 'B'], ['eraser', '지우개', 'E'], ['fill', '채우기', 'G'], ['pick', '스포이드', 'I'],
   ['line', '직선', 'L'], ['rect', '사각형', 'U'], ['oval', '원', 'O'],
   ['marquee', '선택 영역', 'M'], ['move', '이동', 'V'], ['hand', '손', 'H']];
-const S = { tool: 'pencil', size: 1, fg: '#22261f', bg: '#ffffff', perfect: true, mx: false, my: false, solid: false, ratio: false, contig: true, grid: true, penOnly: false, pal: 'mtg', last: null, print: { mode: 'card', theme: 'plain', lines: true, paper: 'post', ori: 'p', n: '1', m: 5, bg: '#ffffff' } };
+const S = { tool: 'pencil', size: 1, fg: '#22261f', bg: '#ffffff', hsl: true, perfect: true, mx: false, my: false, solid: false, ratio: false, contig: true, grid: true, penOnly: false, pal: 'mtg', last: null, print: { mode: 'card', theme: 'plain', lines: true, paper: 'post', ori: 'p', n: '1', m: 5, bg: '#ffffff' } };
 let palettes = [{ id: 'mtg', name: 'MT_G', colors: [...DEFAULT_PALETTE] }];
 let doc, sel = null, undoS = [], redoS = [], clip = null, st = null, delMode = false, hover = null;
 const V = { s: 8, x: 0, y: 0 };
@@ -288,23 +288,38 @@ function endStroke() {
 function cancelStroke() { const s = st; st = null; if (s?.before) { restore(s.before); dirty = true; } draw(); }
 
 /* ---------- 포인터: 펜슬, 손가락, 마우스 ---------- */
-const touches = new Map(); let gest = null, hold = 0;
+const touches = new Map(); let gest = null, hold = 0, rep = 0;
+const stopHold = () => { clearTimeout(hold); clearInterval(rep); };
+// 두 손가락은 실행 취소, 세 손가락은 다시 실행. 톡 치면 한 번, 누르고 있으면 연속.
+function tapStep(n) {
+  const back = n === 2, ok = (back ? undoS : redoS).length;
+  if (ok) back ? undo() : redo(); else stopHold();
+  toast(ok ? (back ? '실행 취소' : '다시 실행') : (back ? '더 되돌릴 것이 없습니다' : '다시 실행할 것이 없습니다'), 900);
+}
+function toggleBare() { document.body.classList.toggle('bare'); toast(document.body.classList.contains('bare') ? '그림만 보기. 네 손가락으로 톡 치면 돌아옵니다.' : '도구를 다시 표시했습니다'); }
 const center = () => { const a = [...touches.values()].slice(0, 2), r = view.getBoundingClientRect(); return { x: (a[0].x + a[1].x) / 2 - r.left, y: (a[0].y + a[1].y) / 2 - r.top, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 }; };
 view.addEventListener('pointerdown', e => {
   e.preventDefault(); document.activeElement?.blur?.(); document.body.classList.remove('sheet');
   try { view.setPointerCapture(e.pointerId); } catch {}
   if (e.pointerType === 'touch') {
     if (st && st.pen) return; // 펜슬로 그리는 동안 손바닥 무시
+    if (e.isPrimary && touches.size) { touches.clear(); stopHold(); gest = null; if (st) cancelStroke(); } // 놓친 손가락 기록 정리
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 1) gest = { t: performance.now(), n: 1, moved: false, sx: e.clientX, sy: e.clientY, pinch: false };
     gest.n = Math.max(gest.n, touches.size);
-    if (touches.size >= 2) { clearTimeout(hold); if (st) cancelStroke(); gest.c = center(); gest.pinch = true; return; }
+    if (touches.size >= 2) {
+      stopHold(); if (st) cancelStroke();
+      gest.c = center(); gest.t2 = performance.now(); if (!gest.pinch) { gest.pinch = true; gest.d0 = gest.c.d; }
+      const n = gest.n;
+      if (!gest.moved && !gest.held && n < 4) hold = setTimeout(() => { if (!gest || gest.moved || touches.size !== n) return; gest.held = true; tapStep(n); rep = setInterval(() => tapStep(n), 130); }, 550);
+      return;
+    }
     if (S.penOnly) { hold = setTimeout(() => { if (gest && !gest.moved) { pickAt(cell(e)); gest.held = true; } }, 450); return; }
     if (!st) begin(e); return;
   }
   if (e.button === 1) { st = { tool: 'hand', id: e.pointerId, cx: e.clientX, cy: e.clientY }; return; }
   if (e.pointerType === 'pen') {
-    if (st) cancelStroke(); touches.clear(); clearTimeout(hold); gest = null;
+    if (st) cancelStroke(); touches.clear(); stopHold(); gest = null;
     if (!S.penOnly && !S.penSeen) { S.penOnly = S.penSeen = true; savePrefs(); toast('애플펜슬로만 그립니다. 손가락은 화면을 움직입니다.'); }
   }
   if (st) return; begin(e); if (st) st.pen = e.pointerType === 'pen';
@@ -312,12 +327,12 @@ view.addEventListener('pointerdown', e => {
 view.addEventListener('pointermove', e => {
   if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
     const t = touches.get(e.pointerId), ox = t.x, oy = t.y; t.x = e.clientX; t.y = e.clientY;
-    if (gest && touches.size === 1 && Math.hypot(t.x - gest.sx, t.y - gest.sy) > 8) { gest.moved = true; clearTimeout(hold); }
+    if (gest && touches.size === 1 && Math.hypot(t.x - gest.sx, t.y - gest.sy) > 10) { gest.moved = true; clearTimeout(hold); }
     if (gest?.pinch) {
-      if (touches.size < 2) return;
+      if (touches.size < 2 || gest.held) return;
       const c = center(), g = gest.c;
-      if (!gest.moved && Math.hypot(c.x - g.x, c.y - g.y) < 8 && Math.abs(c.d - g.d) < 12) return;
-      gest.moved = true; V.x += c.x - g.x; V.y += c.y - g.y; zoomAt(V.s * c.d / g.d, c.x, c.y); gest.c = c; return;
+      if (!gest.moved && Math.hypot(c.x - g.x, c.y - g.y) < 14 && Math.abs(c.d - g.d) < 22) return;
+      gest.moved = true; stopHold(); V.x += c.x - g.x; V.y += c.y - g.y; zoomAt(V.s * c.d / g.d, c.x, c.y); gest.c = c; return;
     }
     if (S.penOnly) { if (gest?.moved) { V.x += t.x - ox; V.y += t.y - oy; draw(); } return; }
   }
@@ -326,10 +341,15 @@ view.addEventListener('pointermove', e => {
 });
 function up(e) {
   if (touches.delete(e.pointerId)) {
-    clearTimeout(hold);
+    stopHold();
     if (gest?.pinch) {
       if (touches.size >= 2) gest.c = center();
-      if (!touches.size) { if (e.type === 'pointerup' && !gest.moved && performance.now() - gest.t < 350) gest.n === 2 ? undo() : gest.n === 3 && redo(); gest = null; }
+      if (!touches.size) {
+        const g = gest, now = performance.now(); gest = null;
+        if (e.type !== 'pointerup' || g.held) return;
+        if (!g.moved) { if (now - g.t2 < 500) g.n === 4 ? toggleBare() : g.n < 4 && tapStep(g.n); }
+        else if (g.n === 2 && now - g.t < 350 && g.c.d / g.d0 < .7) fit(); // 빠르게 오므리면 화면에 맞추기
+      }
       return;
     }
     if (!touches.size) gest = null;
@@ -383,6 +403,22 @@ function setTool(t) { S.tool = t; renderTools(); renderOpts(); draw(); }
 function setSize(n) { S.size = clamp(n, 1, 32); renderOpts(); draw(); }
 function setColor(h, bg) { S[bg ? 'bg' : 'fg'] = h; if (!bg && S.tool === 'eraser') setTool('pencil'); renderColors(); }
 function toggle(k) { S[k] = !S[k]; renderOpts(); draw(); savePrefs(); }
+// HSL: 회색이나 검정, 흰색을 지나도 색상과 채도 값을 잃지 않도록 따로 기억합니다.
+const HSL = { h: 0, s: 0, l: 0 };
+function hslHex({ h, s, l }) { s /= 100; l /= 100; const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return rgbHex(f(0), f(8), f(4)); }
+function readHSL(hex) {
+  if (hslHex(HSL) === hex) return;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255), M = Math.max(r, g, b), m = Math.min(r, g, b), d = M - m, l = (M + m) / 2;
+  HSL.l = l * 100; if (!d) { if (l > 0 && l < 1) HSL.s = 0; return; }
+  HSL.s = d / (1 - Math.abs(2 * l - 1)) * 100; HSL.h = 60 * (M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4);
+}
+function renderHSL() {
+  $('hslBox').hidden = !S.hsl; $('bHsl').setAttribute('aria-pressed', !!S.hsl); readHSL(S.fg);
+  const { h, s, l } = HSL, at = o => hslHex({ h, s, l, ...o }), g = a => `linear-gradient(90deg,${a.join(',')})`;
+  for (const k of ['h', 's', 'l']) { $('hs_' + k).value = HSL[k]; if (document.activeElement !== $('hn_' + k)) $('hn_' + k).value = Math.round(HSL[k]); }
+  $('hs_h').style.background = g([0, 60, 120, 180, 240, 300, 360].map(x => hslHex({ h: x, s: 100, l: 50 })));
+  $('hs_s').style.background = g([at({ s: 0 }), at({ s: 100 })]); $('hs_l').style.background = g(['#000', at({ l: 50 }), '#fff']);
+}
 const swap = () => { [S.fg, S.bg] = [S.bg, S.fg]; renderColors(); };
 for (const [id, name, key] of TOOLS) { const b = el('button', { title: `${name} (${key})`, innerHTML: icon(id), onclick: () => setTool(id) }); b.dataset.t = id; b.setAttribute('aria-label', name); $('tools').append(b); }
 const renderTools = () => { for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.t === S.tool); };
@@ -412,7 +448,7 @@ function renderPalette() {
   $('palName').value = pal().name; renderColors();
 }
 function renderColors() {
-  $('fgChip').style.background = $('fgIn').value = S.fg; $('bgChip').style.background = $('bgIn').value = S.bg; $('hex').value = S.fg;
+  $('fgChip').style.background = $('fgIn').value = S.fg; $('bgChip').style.background = $('bgIn').value = S.bg; $('hex').value = S.fg; renderHSL();
   for (const b of document.querySelectorAll('.sw')) { b.classList.toggle('on', b.dataset.c === S.fg); b.classList.toggle('bg', b.dataset.c === S.bg); }
 }
 function layerThumb(l) { const c = el('canvas', { width: doc.w, height: doc.h }), g = c.getContext('2d'), i = g.createImageData(doc.w, doc.h); new Uint32Array(i.data.buffer).set(l.data); g.putImageData(i, 0, 0); return c; }
@@ -429,6 +465,11 @@ $('lOp').oninput = e => { opB ||= snap(); L().opacity = +e.target.value; $('lOpV
 $('lOp').onchange = () => { if (opB) { const b = opB; opB = null; commit(b); } };
 
 const on = (id, fn) => { $(id).onclick = fn; };
+for (const k of ['h', 's', 'l']) {
+  const set = v => { HSL[k] = clamp(+v || 0, 0, k === 'h' ? 360 : 100); setColor(hslHex(HSL)); };
+  $('hs_' + k).oninput = e => set(e.target.value); $('hn_' + k).oninput = e => { if (e.target.value !== '') set(e.target.value); }; $('hn_' + k).onblur = renderHSL;
+}
+on('bHsl', () => { S.hsl = !S.hsl; renderHSL(); savePrefs(); });
 on('bUndo', undo); on('bRedo', redo); on('bFit', fit); on('bSwap', swap);
 on('bLAdd', addLayer); on('bLDup', dupLayer); on('bLDel', delLayer); on('bLMerge', mergeDown); on('bLUp', () => shiftLayer(1)); on('bLDown', () => shiftLayer(-1));
 on('bPanel', () => document.body.classList.toggle('sheet'));
